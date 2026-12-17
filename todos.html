@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bots de trading en vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5b6670,#9aa6b1);--line:light-dark(#e3e7ea,#262d34);--card:light-dark(#f6f8f9,#171d23);--y:#ffd84a;--up:light-dark(#0f7a4a,#4fd18f);--dn:light-dark(#c0392b,#ff7a6b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:8px 0 6px;font-weight:800}
+h2{font-size:20px;margin:36px 0 10px}
+a{color:inherit}
+.sub{color:var(--mut);margin:0 0 18px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--y)}
+.chart{background:var(--card);border-radius:14px;padding:12px}
+svg{display:block;width:100%;height:340px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;padding:6px 4px 0}
+.leg span::before{content:"";display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--c)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.bot{border:1px solid var(--line);border-radius:14px;padding:16px}
+.bot h3{margin:0;font-size:18px}
+.bot .meta{color:var(--mut);font-size:14px;margin:2px 0 10px}
+.book{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)}
+.book b{font-size:22px}
+.book .pct{font-weight:800}
+.book .k{grid-column:1/-1;color:var(--mut);font-size:13px}
+.hero{display:inline-block;background:var(--y);color:#101418;padding:2px 10px;border-radius:6px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.warn{color:var(--dn);font-weight:700}
+.links{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600}
+.note{color:var(--mut);font-size:13px;margin-top:28px}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<h1>Bots de trading en vivo</h1>
+<p class="sub">Simulación con dinero ficticio, 1.000 $ por bot o regla. Se actualiza solo cada 5 minutos.</p>
+<div class="bar"><button id="ref" type="button">Actualizar ahora</button><span id="st" class="sub" style="margin:0">Cargando…</span></div>
+
+<div class="chart"><svg id="ch" role="img" aria-label="Evolución del capital de cada bot, en porcentaje"></svg><div class="leg" id="leg"></div></div>
+
+<h2>Cada bot</h2>
+<div class="grid" id="bots"></div>
+
+<h2>Posiciones abiertas</h2>
+<div id="pos"></div>
+
+<p class="note">Datos: el archivo state.json de cada repositorio, leído de raw.githubusercontent.com (GitHub lo guarda en caché hasta 5 minutos). "Capital" incluye lo que van ganando o perdiendo las posiciones abiertas.</p>
+</main>
+<script>
+{
+const U='econtabledmg-design';
+const BOTS=[
+ {r:'bot-trading',n:'v1 · 15 minutos',p:''},
+ {r:'bot-trading-1h',n:'v1 · 1 hora',p:'panel1h.html'},
+ {r:'bot-v2-1h',n:'v2 · 1 hora',p:'panel2.html'},
+ {r:'bot-v2-1d',n:'v2 · diario',p:'panel2.html'}
+];
+const COL=['#2f6fde','#e0912f','#7a4fd8','#d8457a','#1f9e8a','#8a8f2a','#c0392b','#4a90a4','#6d6d6d'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=i=>document.getElementById(i);
+const money=v=>v.toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:0})+' $';
+const pct=v=>(v>=0?'+':'')+v.toLocaleString('es-AR',{maximumFractionDigits:1})+'%';
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<60?`hace ${m} min`:m<2880?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} días`};
+const day=t=>new Date(t).toLocaleDateString('es-AR',{day:'numeric',month:'short'});
+let curves=[],openPos=[];
+
+function books(s){
+  if(s.books) return Object.entries(s.books).map(([k,b])=>({k,name:'Regla '+k+(s.bk&&s.bk[k]?' · '+s.bk[k]:''),b}));
+  return [{k:'',name:'',b:s}];
+}
+function stats(b){
+  const tr=b.tr||[],n=tr.length,w=tr.filter(t=>t.pnl>0).length,sum=tr.reduce((a,t)=>a+t.pnl,0);
+  const open=(b.pos||[]).reduce((a,p)=>a+((p.last??p.e)-p.e)*p.q*p.side,0);
+  const cap=b.cap||1000,eqv=b.bal+open;
+  const wk=Date.now()-7*864e5,w7=tr.filter(t=>t.t1>=wk).reduce((a,t)=>a+t.pnl,0);
+  return {n,hit:n?w/n*100:0,per:n?sum/n:0,eqv,cap,ch:(eqv/cap-1)*100,w7,open,np:(b.pos||[]).length};
+}
+
+async function load(){
+  $('st').textContent='Actualizando…';
+  const res=await Promise.all(BOTS.map(async x=>{
+    try{const r=await fetch(`https://raw.githubusercontent.com/${U}/${x.r}/main/state.json?t=${Math.floor(Date.now()/60000)}`,{cache:'no-store'});
+      if(!r.ok) throw new Error(r.status);return {x,s:await r.json()}}
+    catch(e){return {x,err:String(e.message||e)}}
+  }));
+  curves=[];openPos=[];let ci=0,html='';
+  for(const {x,s,err} of res){
+    const links=`<div class="links"><a href="https://github.com/${U}/${x.r}" target="_blank" rel="noopener">Repositorio</a><a href="https://${U}.github.io/${x.r}/${x.p}" target="_blank" rel="noopener">Su panel</a><a href="https://github.com/${U}/${x.r}/actions" target="_blank" rel="noopener">Actions</a></div>`;
+    if(err){html+=`<div class="bot"><h3>${esc(x.n)}</h3><p class="warn">No se pudo leer (${esc(err)})</p>${links}</div>`;continue}
+    const upd=s.upd||0,stale=Date.now()-upd>(x.r.endsWith('1d')?3*36e5:90*6e4);
+    let bk='';
+    for(const {k,name,b} of books(s)){
+      const st=stats(b),c=COL[ci++%COL.length];
+      const eq=(b.eq&&b.eq.length?b.eq:s.eq||[]).map(([t,v])=>[t,(v/st.cap-1)*100]);
+      if(eq.length) eq.push([upd||Date.now(),st.ch]);
+      curves.push({name:x.n+(k?' · '+k:''),c,eq});
+      for(const p of b.pos||[]) openPos.push({bot:x.n+(k?' · '+k:''),...p});
+      bk+=`<div class="book"><span style="color:${c};font-weight:800">${k?esc(k):'●'}</span><span><b ${st.ch>=0&&st.n>0?'class="hero"':''}>${money(st.eqv)}</b></span><span class="pct ${st.ch>=0?'up':'dn'}">${pct(st.ch)}</span>
+      <span class="k">${name?esc(name)+' · ':''}${st.n} operaciones · acierto ${st.hit.toFixed(0)}% · por operación ${st.per>=0?'+':''}${st.per.toFixed(2)} $ · última semana ${st.w7>=0?'+':''}${st.w7.toFixed(0)} $ · ${st.np} abiertas</span></div>`;
+    }
+    const btc=s.btc0&&s.btcN?` · BTC ${pct((s.btcN/s.btc0-1)*100)} desde el inicio`:'';
+    html+=`<div class="bot"><h3>${esc(x.n)}</h3><div class="meta">Desde ${day(s.t0)}${btc}<br>Último dato <span class="${stale?'warn':''}">${upd?ago(upd):'—'}</span>${stale?' (revisar Actions)':''}</div>${bk}${links}</div>`;
+  }
+  $('bots').innerHTML=html;
+  $('leg').innerHTML=curves.map(c=>`<span style="--c:${c.c}">${esc(c.name)}</span>`).join('');
+  $('pos').innerHTML=openPos.length?`<div class="scroll"><table class="stack"><thead><tr><th>Bot</th><th>Moneda</th><th>Lado</th><th>Entrada</th><th>Ahora</th><th>Stop</th><th>Objetivo</th><th>Resultado</th></tr></thead><tbody>${openPos.map(p=>{const r=((p.last??p.e)-p.e)*p.q*p.side;return `<tr><td>${esc(p.bot)}</td><td>${esc(p.s)}</td><td>${p.side>0?'Compra':'Venta'}</td><td>${fmt(p.e)}</td><td>${fmt(p.last??p.e)}</td><td>${fmt(p.stop)}</td><td>${fmt(p.tp)}</td><td class="${r>=0?'up':'dn'}">${r>=0?'+':''}${r.toFixed(2)} $</td></tr>`}).join('')}</tbody></table></div>`:'<p class="sub">Ninguna en este momento.</p>';
+  $('st').textContent='Actualizado '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+  draw();
+}
+function fmt(v){v=+v;return v.toLocaleString('es-AR',{maximumSignificantDigits:v>=100?7:5})}
+
+function draw(){
+  const svg=$('ch'),W=svg.clientWidth||600,H=340,L=44,R=10,T=12,B=28;
+  const pts=curves.flatMap(c=>c.eq);if(!pts.length){svg.innerHTML='';return}
+  const x0=Math.min(...pts.map(p=>p[0])),x1=Math.max(...pts.map(p=>p[0]));
+  let y0=Math.min(0,...pts.map(p=>p[1])),y1=Math.max(0,...pts.map(p=>p[1]));const pad=(y1-y0)*.08||1;y0-=pad;y1+=pad;
+  const X=t=>L+(t-x0)/(x1-x0||1)*(W-L-R),Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);
+  const step=[1,2,5,10,20,50].find(s=>(y1-y0)/s<=6)||100;
+  let g='';
+  for(let v=Math.ceil(y0/step)*step;v<=y1;v+=step) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?'currentColor':'var(--line)'}" stroke-opacity="${v===0?.5:1}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${v>0?'+':''}${v}%</text>`;
+  const n=Math.max(2,Math.floor((W-L-R)/110));
+  for(let i=0;i<=n;i++){const t=x0+(x1-x0)*i/n;g+=`<text x="${X(t)}" y="${H-8}" text-anchor="${i===0?'start':i===n?'end':'middle'}" font-size="12" fill="var(--mut)">${day(t)}</text>`}
+  for(const c of curves){if(!c.eq.length)continue;
+    const k=Math.max(1,Math.floor(c.eq.length/600));
+    const d=c.eq.filter((p,i)=>i%k===0||i===c.eq.length-1).map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+    g+=`<path d="${d}" fill="none" stroke="${c.c}" stroke-width="2" stroke-linejoin="round"/>`}
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe($('ch'));
+$('ref').addEventListener('click',load);
+load();setInterval(load,5*6e4);
+}
+</script>
+</body>
+</html>
